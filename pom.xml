@@ -39,12 +39,12 @@
     <properties>
         <java.version>25</java.version>
         <maven.compiler.release>25</maven.compiler.release>
-        <jeap-doc-service.version>5.1.0</jeap-doc-service.version>
+        <jeap-doc-service.version>5.1.1</jeap-doc-service.version>
         <jeap-oauth-mock-server.version>11.24.0</jeap-oauth-mock-server.version>
-        <jme-spring-boot-integration-test.version>8.14.0</jme-spring-boot-integration-test.version>
+        <jme-spring-boot-integration-test.version>9.0.1</jme-spring-boot-integration-test.version>
         <!-- Not managed by jeap-spring-boot-parent. It has to agree with the browser in the build
              image, and it is the version the doc service's own browser tests use. -->
-        <playwright.version>1.65.1</playwright.version>
+        <playwright.version>1.65.2</playwright.version>
     </properties>
 
     <modules>

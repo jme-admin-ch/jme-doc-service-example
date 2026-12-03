@@ -7,11 +7,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [10.0.0] - 2026-12-03
 
+### Changed
+- The stubbed reaction observer serves its graph in the V2 format at `/api/v2/graphs`, which is what the doc
+  service imports since 4.21.0.
+
 ### Dependencies
 - **ch.admin.bit.jeap:jeap-spring-boot-parent**: 41.45.0 → 41.46.0 (minor)
-- **ch.admin.bit.jeap:jeap-doc-service-instance**: 4.20.0 → 5.1.0 (major)
-- **ch.admin.bit.jeap:jeap-doc-site**: 4.20.0 → 5.1.0 (major)
+- **ch.admin.bit.jeap:jeap-doc-service-instance**: 4.20.0 → 5.1.1 (major)
+- **ch.admin.bit.jeap:jeap-doc-site**: 4.20.0 → 5.1.1 (major)
 - **ch.admin.bit.jeap:jeap-oauth-mock-server**: 11.22.0 → 11.24.0 (minor)
+- **ch.admin.bit.jeap.jme:jme-spring-boot-integration-test**: 8.14.0 → 9.0.1 (major)
+- **com.microsoft.playwright:playwright**: 1.65.1 → 1.65.2 (patch)
 
 ## [9.28.0] - 2026-12-01
 

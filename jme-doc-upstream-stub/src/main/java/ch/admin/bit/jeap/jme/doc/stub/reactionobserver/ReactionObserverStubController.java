@@ -11,9 +11,10 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * The graph API of the reaction observer, as far as an import of it reads.
  * <p>
- * <b>One resource.</b> The complete graph of the environment, answered with an entity tag over the very payload,
- * so that the doc service asks conditionally on every round and fetches the graph only when it moved. An
- * environment where nothing was observed answers an empty graph rather than {@code 404}.
+ * <b>One resource.</b> The complete graph of the environment, in the second version of the observer's format,
+ * which is the one the doc service reads. It is answered with an entity tag over the very payload, so that the
+ * doc service asks conditionally on every round and fetches the graph only when it moved. An environment where
+ * nothing was observed answers an empty graph rather than {@code 404}.
  * <p>
  * <b>The role is the real one.</b> {@code hasRole('reactions', 'read')} is what the reaction observer requires,
  * and it carries no tenant part: what reacted to what is nobody's system in particular. So the example
@@ -26,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasRole('reactions', 'read')")
 class ReactionObserverStubController {
 
-    private static final String GRAPH = "/api/graphs";
+    private static final String GRAPH = "/api/v2/graphs";
 
     private final ReactionGraphs graphs;
     private final ConditionalAnswers answers;
