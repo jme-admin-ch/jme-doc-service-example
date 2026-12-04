@@ -31,6 +31,11 @@
             <artifactId>rest-assured</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>io.rest-assured</groupId>
+            <artifactId>json-path-gpath</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- Drives the published documentation in a real browser. Two of the things worth asserting about a
              generated site do not exist over HTTP: the diagrams are fenced source blocks rendered by a
              Docusaurus plugin in the browser, and the search is a client-side index. An HTTP assertion sees

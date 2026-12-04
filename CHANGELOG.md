@@ -12,6 +12,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **ch.admin.bit.jeap:jeap-doc-service-instance**: 5.1.1 → 6.0.0 (major)
 - **ch.admin.bit.jeap:jeap-doc-site**: 5.1.1 → 6.0.0 (major)
 - **ch.admin.bit.jeap:jeap-oauth-mock-server**: 11.24.0 → 12.0.0 (major)
+- **io.rest-assured:json-path-gpath**: added as test dependency, REST Assured 7 no longer brings a JSON path engine with `rest-assured`
 
 ## [10.0.0] - 2026-12-03
 
