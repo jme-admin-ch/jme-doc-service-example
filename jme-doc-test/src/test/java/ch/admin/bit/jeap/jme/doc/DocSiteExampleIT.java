@@ -33,6 +33,7 @@ import software.amazon.awssdk.services.s3.model.Tag;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -96,6 +97,10 @@ import static org.hamcrest.Matchers.nullValue;
  * architecture import does not publish it: the Governance Service reports a completed scoring run to the doc
  * service's webhook, and the import that follows publishes the site.
  * <p>
+ * <b>A fourth site is the Deployment Log Service's records</b>, read from the same stub too. An operator asks
+ * for a full deployment-log import, which publishes it; the architecture pages show an excerpt of it, and the
+ * Deployment Log Service's webhook has a scoped import read a deployment at once.
+ * <p>
  * The tests are ordered because they are one story. That several triggers collapse into a single build is not
  * asserted here - that is the doc service's own behaviour and is covered there. This suite is about the
  * instance being wired up correctly.
@@ -139,6 +144,24 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
     private static final String GOVERNANCE_ROOT = "/site/" + GOVERNANCE + "/";
     private static final String GOVERNANCE_TITLE = "JME Governance";
     private static final String GOVERNANCE_WEBHOOK_PATH = "/api/governance/webhook";
+
+    /**
+     * The fourth site: what the Deployment Log Service recorded, with no environments, served below
+     * {@code /site/deployments/}. The deployment-log import publishes it, and nothing else does.
+     */
+    private static final String DEPLOYMENTS = "deployments";
+    private static final String DEPLOYMENTS_ROOT = "/site/" + DEPLOYMENTS + "/";
+    private static final String DEPLOYMENTS_TITLE = "JME Deployments";
+    private static final String DEPLOYMENT_LOG_IMPORTS_PATH = "/api/deployment-log/imports";
+    private static final String DEPLOYMENT_LOG_WEBHOOK_PATH = "/api/deployment-log/webhook";
+
+    /**
+     * The deployments the stub's deployment-log.yml records: twenty, numbered per component and environment in
+     * the order they started. The second one of orders-intake on REF failed, and the third retried it.
+     */
+    private static final int RECORDED_DEPLOYMENTS = 20;
+    private static final String FAILED_DEPLOYMENT = "orders-intake-REF-2";
+    private static final String RETRIED_DEPLOYMENT = "orders-intake-REF-3";
 
     /** A site nobody configures - a typo, as far as the instance can tell. */
     private static final String UNCONFIGURED_SITE = "intranet";
@@ -272,17 +295,17 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
 
     /**
      * Three services: the OAuth mock server issuing every token, the upstream stub holding the architecture
-     * model, the reactions and the governance reports, and the doc service.
+     * model, the reactions, the governance reports and the deployments, and the doc service.
      * <p>
      * Four settings of the doc service are the suite's rather than the instance's, and each one is here to
      * make an outcome of this suite the outcome of something it did:
      * <ul>
      *   <li>where the upstream stub is - for every environment, because all four read it, and for the
-     *       Governance Service - since it runs on a free port here rather than on the 8082 the instance
-     *       configures;
-     *   <li>no import on startup and no import schedule, of the architecture or of the Governance Service, so
-     *       the only import that happens is the one this suite asks for - which is what lets it show the site
-     *       before the model and after it;
+     *       Governance Service and the Deployment Log Service - since it runs on a free port here rather than
+     *       on the 8082 the instance configures;
+     *   <li>no import on startup and no import schedule, of the architecture, the Governance Service or the
+     *       Deployment Log Service, so the only import that happens is the one this suite asks for - which is
+     *       what lets it show the site before the model and after it;
      *   <li>the poll interval, so a build starts seconds after it is asked for instead of within half a
      *       minute;
      *   <li>the publication URL, which names the origin in the metadata of the generated pages.
@@ -317,6 +340,11 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
                 AUTH_BASE_URL + "/oauth2/token");
         docService.put("jeap.doc.governance.url", STUB_BASE_URL + "/governance");
         docService.put("jeap.doc.governance.import.cron", "");
+        docService.put("spring.security.oauth2.client.provider.deploymentlog.token-uri",
+                AUTH_BASE_URL + "/oauth2/token");
+        docService.put("jeap.doc.deploymentlog.url", STUB_BASE_URL + "/deploymentlog");
+        docService.put("jeap.doc.deploymentlog.import.cron", "");
+        docService.put("jeap.doc.deploymentlog.import.full-cron", "");
         ENVIRONMENTS.forEach(environment -> {
             docService.put("jeap.doc.archrepo.environments." + environment + ".url", STUB_BASE_URL);
             docService.put("jeap.doc.reactions.environments." + environment + ".url", STUB_BASE_URL);
@@ -1364,7 +1392,7 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
     @Order(35)
     void aStaticSiteIsLeftAloneByTheImport() {
         assertThat(readJson("/api/sites").getList("site", String.class))
-                .containsExactlyInAnyOrder(SITE, HANDBOOK, GOVERNANCE);
+                .containsExactlyInAnyOrder(SITE, HANDBOOK, GOVERNANCE, DEPLOYMENTS);
 
         given().baseUri(DOC_BASE_URL)
                 .auth().oauth2(operatorToken())
@@ -1650,15 +1678,6 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
     }
 
     /**
-     * Asking for the whole site: the answer is a {@code 202} saying how many parts are now owed a build and
-     * how long it takes at most until an instance claims one. It is the forcing kind of ask - every part is
-     * published whether its content moved or not - which is what an operator wants after a change outside the
-     * content, the site template most of all.
-     * <p>
-     * <b>Last, and nothing is waited for.</b> What this leaves behind is three more generator runs producing
-     * exactly what is already published, and the suite has read everything it came for.
-     */
-    /**
      * In the browser: the architecture pages of a scored system show its governance excerpt, read live from the
      * doc service and linking into the governance site published above. The scores are the stub's.
      */
@@ -1687,8 +1706,254 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
         }
     }
 
+    /**
+     * An operator asks for a full deployment-log import, and the import that follows publishes the deployment
+     * site: its one part, the shell. Everything the stub records is stored, whatever an earlier run against
+     * the same containers left behind - a full import reads every day the index lists and removes the days it
+     * no longer lists, and the stub dates its deployments back from the current day.
+     */
     @Test
     @Order(46)
+    void aFullDeploymentLogImportPublishesTheDeploymentSite() {
+        given().baseUri(DOC_BASE_URL)
+                .auth().oauth2(operatorToken())
+                .when()
+                .get(DEPLOYMENT_LOG_IMPORTS_PATH)
+                .then()
+                .statusCode(200)
+                .body("configured", equalTo(true))
+                .body("imports.run", containsInAnyOrder("SCOPED", "HOURLY", "FULL"));
+        Instant asked = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+
+        given().baseUri(DOC_BASE_URL)
+                .auth().oauth2(operatorToken())
+                .when()
+                .post(DEPLOYMENT_LOG_IMPORTS_PATH)
+                .then()
+                .statusCode(202);
+
+        awaitDeploymentLogImportSucceededSince("FULL", asked);
+        JsonPath full = deploymentLogImport("FULL");
+        assertThat(full.getString("lastOutcome")).isIn("CHANGED", "UNCHANGED");
+        assertThat(full.getInt("deploymentCount")).isEqualTo(RECORDED_DEPLOYMENTS);
+        assertThat(full.getString("failureReason")).isNull();
+
+        awaitServed(DEPLOYMENTS_ROOT + "systems/orders/");
+        assertThat(readJson("/api/sites/" + DEPLOYMENTS + "/parts").getList("part", String.class))
+                .containsExactly(SHELL_PART);
+        assertThat(pageOf(DEPLOYMENTS_ROOT))
+                .contains(DEPLOYMENTS_TITLE)
+                .contains(deploymentLinkTo("systems/"))
+                .contains(deploymentLinkTo("stages/"))
+                .contains(deploymentLinkTo("changes/"));
+    }
+
+    /**
+     * What the pages say follows from the stub's deployment-log.yml: a system lists its components with what
+     * runs where, a component how its versions went through the stages, a stage what was deployed there
+     * recently, and a Jira project the issues that were deployed.
+     */
+    @Test
+    @Order(47)
+    void theDeploymentSiteShowsWhatRunsWhereAndHowItGotThere() {
+        assertThat(pageOf(DEPLOYMENTS_ROOT + "systems/"))
+                .contains(deploymentLinkTo("systems/jme/"))
+                .contains(deploymentLinkTo("systems/orders/"));
+
+        assertThat(pageOf(DEPLOYMENTS_ROOT + "systems/orders/"))
+                .contains(deploymentLinkTo("systems/orders/components/orders-intake/"))
+                .contains(deploymentLinkTo("systems/orders/components/orders-payment-scs/"))
+                .contains(deploymentLinkTo("systems/orders/history/prod/"))
+                .describedAs("the current versions on REF").contains("1.5.0").contains("2.1.0");
+
+        assertThat(pageOf(DEPLOYMENTS_ROOT + "systems/orders/components/orders-intake/"))
+                .contains("1.5.0")
+                .contains("1.4.0")
+                .contains("?id=" + FAILED_DEPLOYMENT)
+                .contains("?id=" + RETRIED_DEPLOYMENT);
+
+        // A stage's page lists the last seven days: jme-doc-service went to PROD five days ago, orders-intake
+        // eight days ago.
+        assertThat(pageOf(DEPLOYMENTS_ROOT + "stages/prod/"))
+                .contains("?id=jme-doc-service-PROD-1")
+                .doesNotContain("?id=orders-intake-PROD-1");
+
+        assertThat(pageOf(DEPLOYMENTS_ROOT + "changes/"))
+                .contains(deploymentLinkTo("changes/ord/"))
+                .contains(deploymentLinkTo("changes/jme/"));
+        assertThat(pageOf(DEPLOYMENTS_ROOT + "changes/ord/"))
+                .contains(deploymentLinkTo("changes/ord/ord-22/"))
+                .contains(deploymentLinkTo("changes/ord/ord-23/"));
+        assertThat(pageOf(DEPLOYMENTS_ROOT + "changes/ord/ord-22/"))
+                .contains("?id=" + FAILED_DEPLOYMENT)
+                .contains("?id=" + RETRIED_DEPLOYMENT);
+    }
+
+    /**
+     * In the browser: a cell of the current state is colored by how it compares with the next stage, as the
+     * stub marks it the way the Deployment Log Service does. The columns are the component, then DEV, REF, ABN
+     * and PROD.
+     */
+    @Test
+    @Order(48)
+    void theCurrentStateIsColoredByHowItComparesWithTheNextStage() {
+        try (BrowserContext context = browser.newContext()) {
+            Page orders = open(context, DEPLOYMENTS_ROOT + "systems/orders/");
+            // 1.5.0 on REF, 1.4.0 on ABN.
+            PlaywrightAssertions.assertThat(currentStateCell(orders, "orders-intake", 2))
+                    .hasClass(Pattern.compile("cellTone--caution"));
+            // 2.1.0 on ABN, 2.0.0 on PROD.
+            PlaywrightAssertions.assertThat(currentStateCell(orders, "orders-payment-scs", 3))
+                    .hasClass(Pattern.compile("cellTone--caution"));
+
+            Page jme = open(context, DEPLOYMENTS_ROOT + "systems/jme/");
+            // 6.9.1 everywhere.
+            PlaywrightAssertions.assertThat(currentStateCell(jme, "jme-doc-service", 4))
+                    .hasClass(Pattern.compile("cellTone--positive"));
+            // On REF, not yet on ABN.
+            PlaywrightAssertions.assertThat(currentStateCell(jme, "jme-doc-auth-scs", 2))
+                    .hasClass(Pattern.compile("cellTone--info"));
+        }
+    }
+
+    /**
+     * In the browser: a component page draws its versions as a diagram, and a point of it opens the details of
+     * its deployment - read live from the doc service, with the failure's message and the changelog against
+     * the version that ran on the environment before.
+     */
+    @Test
+    @Order(49)
+    void aPointOfTheVersionFlowOpensTheDetailsOfItsDeployment() {
+        try (BrowserContext context = browser.newContext()) {
+            Page page = open(context, DEPLOYMENTS_ROOT + "systems/orders/components/orders-intake/");
+            Locator diagram = page.locator("[data-jeap-version-flow] svg");
+            PlaywrightAssertions.assertThat(diagram).isVisible();
+
+            diagram.locator("g[data-version='1.5.0'] a").last().locator("circle").click();
+            page.waitForURL(url -> url.contains("/deployment/?id=orders-intake-"));
+            PlaywrightAssertions.assertThat(deploymentDetails(page).locator("h1")).containsText("orders-intake");
+
+            Page failed = open(context, DEPLOYMENTS_ROOT + "deployment/?id=" + FAILED_DEPLOYMENT);
+            Locator details = deploymentDetails(failed);
+            PlaywrightAssertions.assertThat(details.locator("h1")).containsText("orders-intake (REF)");
+            PlaywrightAssertions.assertThat(detailsRow(failed, "Message"))
+                    .hasText("The readiness probe did not answer within 300 seconds");
+            PlaywrightAssertions.assertThat(detailsRow(failed, "Started by")).hasText("jme-deploy-pipeline");
+            PlaywrightAssertions.assertThat(details.locator("h2", new Locator.LocatorOptions()
+                    .setHasText("Changes since version 1.4.0"))).hasCount(1);
+            Locator issue = details.locator("li", new Locator.LocatorOptions().setHasText("ORD-22"));
+            assertThat(issue.locator("a", new Locator.LocatorOptions().setHasText("ORD-22")).getAttribute("href"))
+                    .isEqualTo("https://jira.example.com/browse/ORD-22");
+
+            // The component links to its page on this site.
+            detailsRow(failed, "Component").locator("a").click();
+            failed.waitForURL(url -> url.endsWith(DEPLOYMENTS_ROOT + "systems/orders/components/orders-intake/"));
+            PlaywrightAssertions.assertThat(failed.locator("article h1").first()).containsText("orders-intake");
+        }
+    }
+
+    /**
+     * In the browser: the architecture pages of a system show its deployment excerpt, read live from the doc
+     * service and linking into the deployment site published above.
+     */
+    @Test
+    @Order(50)
+    void theArchitecturePagesShowTheDeploymentExcerpt() {
+        try (BrowserContext context = browser.newContext()) {
+            Page system = open(context, "/" + ENVIRONMENT + "/systems/orders/");
+            Locator excerpt = system.locator("[data-jeap-excerpt='deployments']");
+            PlaywrightAssertions.assertThat(excerpt).isVisible();
+            PlaywrightAssertions.assertThat(excerpt.locator("tbody tr")).hasCount(2);
+            PlaywrightAssertions.assertThat(excerpt.locator("tbody tr", new Locator.LocatorOptions()
+                    .setHasText("orders-intake"))).containsText("1.5.0");
+            PlaywrightAssertions.assertThat(excerpt.locator("footer"))
+                    .containsText("orders on the deployments site");
+
+            excerpt.locator("footer a").first().click();
+            system.waitForURL(url -> url.endsWith(DEPLOYMENTS_ROOT + "systems/orders/"));
+            PlaywrightAssertions.assertThat(system.locator("article h1").first()).containsText("orders");
+        }
+    }
+
+    /**
+     * The Deployment Log Service reports a finished deployment, with the tag of the deployment as it now is, and
+     * a scoped import reads what the call names. The tag is the one the stub answers with, read the way the
+     * doc service reads it.
+     */
+    @Test
+    @Order(51)
+    void aDeploymentReportedToTheWebhookIsReadAtOnce() {
+        var deployment = given().baseUri(STUB_BASE_URL)
+                .auth().oauth2(deploymentLogReaderToken())
+                .when()
+                .get("/deploymentlog/docs-api/deployments/" + RETRIED_DEPLOYMENT)
+                .then()
+                .statusCode(200)
+                .extract();
+        String etag = deployment.header("ETag").replace("\"", "");
+        String day = deployment.jsonPath().getString("startedAt").substring(0, 10);
+        Instant reported = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+
+        given().baseUri(DOC_BASE_URL)
+                .auth().oauth2(deploymentLogNotifierToken())
+                .contentType("application/json")
+                .body("""
+                        {"eventId": "%s", "type": "deployment-finished", "occurredAt": "%s",
+                         "deployment": {"externalId": "%s", "etag": "%s", "day": "%s"},
+                         "system": "orders", "component": "orders-intake", "environment": "REF",
+                         "jiraIssueKeys": ["ORD-22", "ORD-23"], "currentStateChanged": true}"""
+                        .formatted(UUID.randomUUID(), Instant.now(), RETRIED_DEPLOYMENT, etag, day))
+                .when()
+                .post(DEPLOYMENT_LOG_WEBHOOK_PATH)
+                .then()
+                .statusCode(202);
+
+        awaitDeploymentLogImportSucceededSince("SCOPED", reported);
+        assertThat(deploymentLogImport("SCOPED").getString("lastOutcome")).isIn("CHANGED", "UNCHANGED");
+        given().baseUri(DOC_BASE_URL)
+                .when()
+                .get("/ui-api/deployment-log/deployments?externalId=" + RETRIED_DEPLOYMENT)
+                .then()
+                .statusCode(200);
+    }
+
+    /**
+     * Only the Deployment Log Service may call the webhook: an operator, who may ask for a full import, may
+     * not, and a call without the event ID is refused.
+     */
+    @Test
+    @Order(52)
+    void onlyTheDeploymentLogServiceReportsADeployment() {
+        given().baseUri(DOC_BASE_URL)
+                .auth().oauth2(operatorToken())
+                .contentType("application/json")
+                .body("""
+                        {"eventId": "%s"}""".formatted(UUID.randomUUID()))
+                .when()
+                .post(DEPLOYMENT_LOG_WEBHOOK_PATH)
+                .then()
+                .statusCode(403);
+        given().baseUri(DOC_BASE_URL)
+                .auth().oauth2(deploymentLogNotifierToken())
+                .contentType("application/json")
+                .body("{}")
+                .when()
+                .post(DEPLOYMENT_LOG_WEBHOOK_PATH)
+                .then()
+                .statusCode(400);
+    }
+
+    /**
+     * Asking for the whole site: the answer is a {@code 202} saying how many parts are now owed a build and
+     * how long it takes at most until an instance claims one. It is the forcing kind of ask - every part is
+     * published whether its content moved or not - which is what an operator wants after a change outside the
+     * content, the site template most of all.
+     * <p>
+     * <b>Last, and nothing is waited for.</b> What this leaves behind is three more generator runs producing
+     * exactly what is already published, and the suite has read everything it came for.
+     */
+    @Test
+    @Order(53)
     void askingForTheWholeSiteAsksForEveryPartOfIt() {
         given().baseUri(DOC_BASE_URL)
                 .auth().oauth2(operatorToken())
@@ -1718,6 +1983,47 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
     /** A link to a page of the governance site, as the browser is handed it: below the site's base URL. */
     private static String linkTo(String pathBelowTheSite) {
         return "href=\"/jme-doc-service" + GOVERNANCE_ROOT + pathBelowTheSite + "\"";
+    }
+
+    /** A link to a page of the deployment site, as the browser is handed it: below the site's base URL. */
+    private static String deploymentLinkTo(String pathBelowTheSite) {
+        return "href=\"/jme-doc-service" + DEPLOYMENTS_ROOT + pathBelowTheSite + "\"";
+    }
+
+    /** What the doc service says about one run of the deployment-log import. */
+    private JsonPath deploymentLogImport(String run) {
+        return readJson(DEPLOYMENT_LOG_IMPORTS_PATH).setRootPath("imports.find { it.run == '%s' }".formatted(run));
+    }
+
+    /** Waits until a run of the deployment-log import has succeeded since the given time. */
+    private void awaitDeploymentLogImportSucceededSince(String run, Instant since) {
+        await().atMost(BUILD_TIMEOUT)
+                .pollInterval(Duration.ofSeconds(1))
+                .until(() -> {
+                    String succeededAt = deploymentLogImport(run).getString("lastSuccessAt");
+                    return succeededAt != null && !Instant.parse(succeededAt).isBefore(since);
+                });
+    }
+
+    /** A cell of the current state on a system's overview, by its component and its column. */
+    private static Locator currentStateCell(Page page, String component, int column) {
+        return page.locator("article table").first().locator("tbody tr")
+                .filter(new Locator.FilterOptions().setHas(page.locator("td:first-child",
+                        new Page.LocatorOptions().setHasText(Pattern.compile("^" + component + "$")))))
+                .locator("td").nth(column);
+    }
+
+    /** The details of a deployment, once the page has read them. */
+    private static Locator deploymentDetails(Page page) {
+        Locator details = page.locator("[data-jeap-deployment-details='loaded']");
+        PlaywrightAssertions.assertThat(details).isVisible();
+        return details;
+    }
+
+    /** The value of one field of the details of a deployment. */
+    private static Locator detailsRow(Page page, String label) {
+        return page.locator("[data-jeap-deployment-details] tr").filter(new Locator.FilterOptions()
+                .setHas(page.locator("th", new Page.LocatorOptions().setHasText(label)))).first().locator("td");
     }
 
     /** Waits until a page is served, for the pages the collapsed builds of the uploads publish one by one. */
@@ -1992,6 +2298,16 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
     /** The pipeline of the handbook, whose role is granted for that site and for no system. */
     private String handbookToken() {
         return fetchAccessToken(AUTH_BASE_URL, "jme-handbook-pipeline", "secret");
+    }
+
+    /** The Deployment Log Service's own client, which reports a deployment. */
+    private String deploymentLogNotifierToken() {
+        return fetchAccessToken(AUTH_BASE_URL, "jme-deploymentlog-notifier", "secret");
+    }
+
+    /** The client the doc service reads the stubbed Deployment Log Service with. */
+    private String deploymentLogReaderToken() {
+        return fetchAccessToken(AUTH_BASE_URL, "jme-doc-deploymentlog-reader", "secret");
     }
 
     /** The Governance Service's own client, which reports a completed scoring run. */

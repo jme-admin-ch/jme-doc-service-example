@@ -126,6 +126,8 @@ class DocServiceExampleIT extends BootServiceSpringIntegrationTestBase {
                 "jeap.doc.archrepo.import.on-startup", "false",
                 "jeap.doc.archrepo.import.cron", "",
                 "jeap.doc.governance.import.cron", "",
+                "jeap.doc.deploymentlog.import.cron", "",
+                "jeap.doc.deploymentlog.import.full-cron", "",
                 "jeap.doc.build.reconcile-cron", "-"));
     }
 

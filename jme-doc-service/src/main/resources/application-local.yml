@@ -35,12 +35,19 @@ spring:
             client-id: jme-doc-governance-reader
             client-secret: secret
             authorization-grant-type: client_credentials
+          # The token the deployments are read with, carrying 'jme_@deployment-documentation_#read'.
+          deploymentlog:
+            client-id: jme-doc-deploymentlog-reader
+            client-secret: secret
+            authorization-grant-type: client_credentials
         provider:
           archrepo:
             token-uri: http://localhost:8081/jme-doc-auth-scs/oauth2/token
           reactions:
             token-uri: http://localhost:8081/jme-doc-auth-scs/oauth2/token
           governance:
+            token-uri: http://localhost:8081/jme-doc-auth-scs/oauth2/token
+          deploymentlog:
             token-uri: http://localhost:8081/jme-doc-auth-scs/oauth2/token
 
 jeap:
@@ -101,6 +108,12 @@ jeap:
       # One Governance Service for the whole instance, not one per environment.
       url: http://localhost:8082/jme-doc-upstream-stub/governance
       client-registration: governance
+    deploymentlog:
+      # Where the deployments of the deployment site are read from: the upstream stub of this example, which
+      # serves the Deployment Log Service's /docs-api below /deploymentlog, for the same reason as the
+      # governance stub. One Deployment Log Service for the whole instance, not one per environment.
+      url: http://localhost:8082/jme-doc-upstream-stub/deploymentlog
+      client-registration: deploymentlog
   security:
     oauth2:
       resourceserver:

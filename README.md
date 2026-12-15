@@ -16,7 +16,7 @@ with the database and the object storage, and an integration test that uploads a
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `jme-doc-service`        | The doc service instance: it depends on `jeap-doc-service-instance` and adds its configuration                                                                                                                                          |
 | `jme-doc-auth-scs`       | An instance of the [jEAP OAuth mock server](https://github.com/jeap-admin-ch/jeap-oauth-mock-server), issuing the tokens the doc pipelines use                                                                                          |
-| `jme-doc-upstream-stub`  | The upstreams the doc service reads: one small service answering the `/docs-api` of an architecture repository, the graph API of a reaction observer and the `/docs-api` of a Governance Service, over a fixed landscape of two systems |
+| `jme-doc-upstream-stub`  | The upstreams the doc service reads: one small service answering the `/docs-api` of an architecture repository, the graph API of a reaction observer and the `/docs-api` of a Governance Service and of a Deployment Log Service, over a fixed landscape of two systems |
 | `jme-doc-test`           | The integration test: it starts the three services, imports the model, publishes the site and reads it - over the API and in a browser                                                                                                  |
 | `docker/`                | The database and the object storage the doc service needs, with its bucket and the lifecycle rule expiring the uploaded bundles                                                                                                         |
 | `docs/`                  | [Running the example on a developer machine](docs/local-development.md) - the prerequisites in full, and what to do when the service does not start                                                                                     |
@@ -30,17 +30,19 @@ the system `jme`, and the doc service accepts uploads of that pipeline for the s
 documentation is a separate resource, `docs`. The clients are configured in
 [`jme-doc-auth-scs/src/main/resources/application-local.yml`](jme-doc-auth-scs/src/main/resources/application-local.yml):
 
-| Client                      | Secret   | Role                                    | May                                                     |
-| --------------------------- | -------- | --------------------------------------- | ------------------------------------------------------- |
-| `jme-doc-pipeline`          | `secret` | `jme_%jme_@uploads_#write`              | upload the documentation of the system `jme`            |
-| `jme-handbook-pipeline`     | `secret` | `jme_%handbook_@site-uploads_#write`    | upload the tree of the static site `handbook`           |
-| `other-system-doc-pipeline` | `secret` | `jme_%othersystem_@uploads_#write`      | upload the documentation of another system              |
-| `jme-doc-reader`            | `secret` | `jme_@docs_#read`                       | read the doc service API                                |
-| `jme-doc-operator`          | `secret` | `jme_@sites_#admin`, `jme_@sites_#read` | ask for a site to be published, and read what was built |
-| `jme-doc-archrepo-reader`   | `secret` | `jme_@architecture-model_#read`         | read the architecture model from the upstream           |
-| `jme-doc-reactions-reader`  | `secret` | `jme_@reactions_#read`                  | read the observed reactions from the upstream           |
-| `jme-doc-governance-reader` | `secret` | `jme_@governance-documentation_#read`   | read the governance reports from the upstream           |
-| `jme-governance-notifier`   | `secret` | `jme_@governance-notifications_#write`  | report a completed scoring run to the webhook           |
+| Client                         | Secret   | Role                                       | May                                                     |
+| ------------------------------ | -------- | ------------------------------------------ | ------------------------------------------------------- |
+| `jme-doc-pipeline`             | `secret` | `jme_%jme_@uploads_#write`                 | upload the documentation of the system `jme`            |
+| `jme-handbook-pipeline`        | `secret` | `jme_%handbook_@site-uploads_#write`       | upload the tree of the static site `handbook`           |
+| `other-system-doc-pipeline`    | `secret` | `jme_%othersystem_@uploads_#write`         | upload the documentation of another system              |
+| `jme-doc-reader`               | `secret` | `jme_@docs_#read`                          | read the doc service API                                |
+| `jme-doc-operator`             | `secret` | `jme_@sites_#admin`, `jme_@sites_#read`    | ask for a site to be published, and read what was built |
+| `jme-doc-archrepo-reader`      | `secret` | `jme_@architecture-model_#read`            | read the architecture model from the upstream           |
+| `jme-doc-reactions-reader`     | `secret` | `jme_@reactions_#read`                     | read the observed reactions from the upstream           |
+| `jme-doc-governance-reader`    | `secret` | `jme_@governance-documentation_#read`      | read the governance reports from the upstream           |
+| `jme-governance-notifier`      | `secret` | `jme_@governance-notifications_#write`     | report a completed scoring run to the webhook           |
+| `jme-doc-deploymentlog-reader` | `secret` | `jme_@deployment-documentation_#read`      | read the deployments from the upstream                  |
+| `jme-deploymentlog-notifier`   | `secret` | `jme_@deployment-log-notifications_#write` | report a deployment to the webhook                      |
 
 **The `sites` roles carry no tenant part**, and that is the difference that matters: an upload role is granted
 per system so that a pipeline can only change its own documentation, while a build regenerates the whole site
@@ -74,7 +76,8 @@ The script is every section below in one go: it checks the machine can do all of
 starts the database and the object storage, starts the three services, asks for the model and the reactions
 of every environment to be imported, waits until every part of the site is published, uploads the pages in
 [`example-docs/handbook/`](example-docs/handbook) to the second site, a static site, and waits until that is published too,
-reports a completed scoring run so that the third site, the governance site, is published, and opens the
+reports a completed scoring run so that the third site, the governance site, is published, asks for a full
+deployment-log import so that the fourth site, the deployment site, is published, and opens the
 documentation in Chrome. Every step
 either succeeds or stops the script with what failed and where to look - the services log into
 `target/local/`. Besides the prerequisites above it needs `curl` and `jq`, and it says so before it does
@@ -574,6 +577,53 @@ fails, each linking to its page on the governance site. The pages read the excer
 `GET /jme-doc-service/ui-api/excerpts/governance/systems?system={system}`, open and without a token, so a new scoring run
 shows without the architecture site being generated again. A system the Governance Service does not score shows
 none.
+
+### A fourth site: the deployments
+
+The fourth site, **deployments**, shows what the Deployment Log Service recorded: what runs where, how each version
+went through the environments, and which Jira issues were deployed. Like the governance site it is generated from
+what an import read, and nothing is uploaded for it:
+
+```yaml
+jeap:
+  doc:
+    sites:
+      deployments:
+        title: JME Deployments
+        tagline: What runs where, and how it got there
+        navigation-label: Deployments
+        color-scheme: neutral
+        per-environment: false
+        content: deployment-log
+        publish-on-upload: false
+    deploymentlog:
+      url: http://localhost:8082/jme-doc-upstream-stub/deploymentlog
+      client-registration: deploymentlog
+```
+
+**The upstream stub plays the Deployment Log Service.** It serves its `/docs-api` below `/deploymentlog`. The
+deployments are computed from [`deployment-log.yml`](jme-doc-upstream-stub/src/main/resources/deployment-log.yml):
+the components of the stubbed landscape, their versions with the Jira issues they carry, and on which environment
+each was deployed how many days ago. So the site shows a version on its way to production, one waiting on the next
+stage, a version that runs everywhere, and a failed deployment and its retry.
+
+**The import runs on a webhook call and on two schedules**: the Deployment Log Service reports every deployment
+that starts or finishes, an hourly run reads the last 90 days, and a nightly run reads everything. An operator
+asks for a full run at once:
+
+```shell
+curl -i -X POST http://localhost:8080/jme-doc-service/api/deployment-log/imports \
+  -H "Authorization: Bearer <token of jme-doc-operator>"
+```
+
+It answers `202`, and the site is published at http://localhost:8080/jme-doc-service/site/deployments/ a few
+seconds later. `GET /jme-doc-service/api/deployment-log/imports` says how each run went. **`start.sh` asks for
+that full run** and waits until the site is published. The webhook is
+`POST /jme-doc-service/api/deployment-log/webhook`, which the token of `jme-deploymentlog-notifier` may call.
+
+**The architecture pages show an excerpt of it.** A system's page and each of its components' pages show the
+current version on every environment and the latest deployments, read live in the browser from
+`GET /jme-doc-service/ui-api/excerpts/deployments`, and link into the deployment site.
 
 ### What the bucket keeps, and for how long
 

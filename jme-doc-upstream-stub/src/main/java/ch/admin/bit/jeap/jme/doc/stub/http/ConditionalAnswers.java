@@ -39,7 +39,14 @@ public class ConditionalAnswers {
      *                    consumer sends back exactly the string it was given
      */
     public <T> ResponseEntity<T> answer(T payload, String ifNoneMatch) {
-        String tag = tagOf(payload);
+        return answer(payload, tagOf(payload), ifNoneMatch);
+    }
+
+    /**
+     * The payload with a tag the caller computed, for a payload that carries its own tag: the Deployment Log
+     * Service tags a deployment over its payload without the tag, and answers with that same tag.
+     */
+    public <T> ResponseEntity<T> answer(T payload, String tag, String ifNoneMatch) {
         if (tag.equals(ifNoneMatch)) {
             return ResponseEntity.status(304).eTag(tag).build();
         }
@@ -51,7 +58,15 @@ public class ConditionalAnswers {
      * compute that resource's tag without answering it.
      */
     public String tagOf(Object payload) {
-        return "\"sha256:%s\"".formatted(fingerprintOf(payload));
+        return "\"%s\"".formatted(bodyTagOf(payload));
+    }
+
+    /**
+     * The tag as the Deployment Log Service writes it into a body: the value of the {@code ETag} header without
+     * its quotes.
+     */
+    public String bodyTagOf(Object payload) {
+        return "sha256:" + fingerprintOf(payload);
     }
 
     /**

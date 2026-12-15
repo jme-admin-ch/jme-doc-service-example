@@ -81,6 +81,24 @@ oauth-mock-data:
       userroles: [ "jme_@governance-notifications_#write" ]
       audience: [ "https://resources.jme.admin.ch/jme/jme-doc-service" ]
 
+    # The doc service reading the deployments of the stubbed Deployment Log Service, carrying
+    # 'jme_@deployment-documentation_#read'. A client of its own, like the readers above, and issued for the
+    # audience of the upstream.
+    - client-id: "jme-doc-deploymentlog-reader"
+      client-secret: "{noop}secret"
+      context: "SYS"
+      userroles: [ "jme_@deployment-documentation_#read" ]
+      audience: [ "https://resources.jme.admin.ch/jme/jme-doc-upstream-stub" ]
+
+    # The Deployment Log Service telling the doc service that a deployment started or finished, so that the
+    # deployment site shows it at once rather than at the next hourly import. No tenant part: a deployment is
+    # read into the data of the whole instance. Issued for the audience of the doc service.
+    - client-id: "jme-deploymentlog-notifier"
+      client-secret: "{noop}secret"
+      context: "SYS"
+      userroles: [ "jme_@deployment-log-notifications_#write" ]
+      audience: [ "https://resources.jme.admin.ch/jme/jme-doc-service" ]
+
     # Whoever operates the instance: they may ask for a site to be published and read what the documentation
     # generator has been doing. These two roles carry no tenant part, unlike the upload roles above: a build
     # regenerates the documentation of every system on the site, not that of one system.

@@ -13,9 +13,10 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
  * instance is configured and none of what it produces. Running a real architecture repository beside it would
  * mean its database, its importers and its source data for the sake of two systems.
  * <p>
- * <b>Two upstreams, one service.</b> The doc service reads an architecture repository for what is deployed and
- * a reaction observer for what was seen happening, and both are stubbed here - out of one landscape, so that a
- * runtime view cannot contradict the building block view beside it. Each of them keeps its own path root, its
+ * <b>Several upstreams, one service.</b> The doc service reads an architecture repository for what is
+ * deployed, a reaction observer for what was seen happening, a Governance Service for how the systems score
+ * and a Deployment Log Service for what was deployed where and when. All of them are stubbed here - out of one
+ * landscape, so that a runtime view or a deployment cannot contradict the building block view beside it. Each of them keeps its own path root, its
  * own role and its own client registration of the doc service, which is the half of an upstream integration
  * that actually breaks on a real stage.
  * <p>

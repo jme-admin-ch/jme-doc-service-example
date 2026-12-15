@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.1.0] - 2026-12-15
+
+### Added
+- A fourth site, **deployments**, generated from a Deployment Log Service. The upstream stub serves its
+  `/docs-api` below `/deploymentlog`, computed from `deployment-log.yml` over the stubbed landscape. The OAuth
+  mock issues the reader and the webhook notifier clients.
+- `DocSiteExampleIT` asks for a full deployment-log import and checks the deployment site: its pages, the colors
+  of the current state, the version diagram and the details page in the browser, the excerpt on the architecture
+  pages, and the webhook.
+- `start.sh` asks for a full deployment-log import and waits until the deployment site is published.
+
 ## [13.0.0] - 2026-12-15
 
 ### Dependencies

@@ -1,0 +1,75 @@
+# What the stubbed Deployment Log Service recorded about the landscape - see DeploymentLogFixture.java.
+#
+# Only the deployments are written down, per component and version. Everything else the Deployment Log Service
+# delivers is computed from them: the identifiers, the current state of every system with its drift markings,
+# the version flows with their latency, the Jira issues with how far each got, and the deployment days.
+#
+# Days are counted back from the current day. A date written here would move the deployments out of the lists
+# of the deployment site, which show the last seven days on a stage's page and the last thirty on a Jira
+# project's page. No deployment is on the current day, so none lies in the future at any time of day.
+stub:
+  deployment-log:
+    jira-url: "https://jira.example.com/browse/"
+    # In staging order. The version flows run from the first to the last.
+    environments:
+      - { name: "DEV", development: true }
+      - { name: "REF" }
+      - { name: "ABN" }
+      - { name: "PROD", productive: true }
+    components:
+
+      # A version that went through every stage, and the next one, which failed once on REF and is not on
+      # ABN yet: REF is marked as ahead of the next stage.
+      - name: "orders-intake"
+        versions:
+          - name: "1.4.0"
+            jira-issues: [ "ORD-21" ]
+            deployments:
+              - { environment: "DEV", days-ago: 12, at: "09:10" }
+              - { environment: "REF", days-ago: 11, at: "10:00" }
+              - { environment: "ABN", days-ago: 10, at: "14:00" }
+              - { environment: "PROD", days-ago: 8, at: "07:30" }
+          - name: "1.5.0"
+            jira-issues: [ "ORD-22", "ORD-23" ]
+            deployments:
+              - { environment: "DEV", days-ago: 4, at: "09:05" }
+              - { environment: "REF", days-ago: 3, at: "11:20", state: "FAILURE",
+                  message: "The readiness probe did not answer within 300 seconds" }
+              - { environment: "REF", days-ago: 3, at: "11:45" }
+
+      # The next version is on ABN and not yet on PROD: ABN is marked as ahead of the next stage.
+      - name: "orders-payment-scs"
+        versions:
+          - name: "2.0.0"
+            jira-issues: [ "ORD-17" ]
+            deployments:
+              - { environment: "DEV", days-ago: 15, at: "08:40" }
+              - { environment: "REF", days-ago: 14, at: "13:15" }
+              - { environment: "ABN", days-ago: 13, at: "09:30" }
+              - { environment: "PROD", days-ago: 12, at: "06:45" }
+          - name: "2.1.0"
+            jira-issues: [ "ORD-23" ]
+            deployments:
+              - { environment: "DEV", days-ago: 2, at: "10:20" }
+              - { environment: "REF", days-ago: 2, at: "15:05" }
+              - { environment: "ABN", days-ago: 1, at: "08:50" }
+
+      # The same version on every stage: consistent.
+      - name: "jme-doc-service"
+        versions:
+          - name: "6.9.1"
+            jira-issues: [ "JME-301" ]
+            deployments:
+              - { environment: "DEV", days-ago: 6, at: "09:00" }
+              - { environment: "REF", days-ago: 6, at: "13:30" }
+              - { environment: "ABN", days-ago: 5, at: "08:15" }
+              - { environment: "PROD", days-ago: 5, at: "16:40" }
+
+      # Only on DEV and REF: REF is marked as missing on the next stage.
+      - name: "jme-doc-auth-scs"
+        versions:
+          - name: "1.2.0"
+            jira-issues: [ "JME-298" ]
+            deployments:
+              - { environment: "DEV", days-ago: 7, at: "11:00" }
+              - { environment: "REF", days-ago: 7, at: "14:20" }

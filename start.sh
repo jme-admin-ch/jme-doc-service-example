@@ -12,7 +12,8 @@
 # stub and the doc service, asks for the architecture model to be imported, waits until every part of the site
 # is published, uploads the tree of example-docs/handbook/ to the second site - the handbook, a static site no
 # import publishes - waits until that is published too, reports a completed scoring run of the Governance
-# Service so that the third site, the governance site, is published, and opens the site in a browser.
+# Service so that the third site, the governance site, is published, asks for a full deployment-log import so
+# that the fourth site, the deployment site, is published, and opens the site in a browser.
 #
 # Every step either succeeds or stops the script, and a step that stops it says what failed and where to look -
 # the services log into target/local/.
@@ -44,6 +45,10 @@ HANDBOOK_DIR="example-docs/handbook"
 # import publishes it, so the script reports a completed scoring run to the webhook the way the Governance
 # Service does.
 GOVERNANCE_SITE="governance"
+
+# The fourth site: the deployments the Deployment Log Service recorded, which the upstream stub answers too. The
+# deployment-log import publishes it, so the script asks for a full import the way an operator does.
+DEPLOYMENTS_SITE="deployments"
 
 # How long each phase may take before the script gives up on it.
 SERVICE_TIMEOUT=240
@@ -666,7 +671,65 @@ until [[ "$(http_status "$GOVERNANCE_URL")" == "200" ]]; do
     sleep 2
 done
 
-# --------------------------------------------------------------------------------- 8. the browser
+# --------------------------------------------------------------------------------- 8. the deployment site
+
+step "🚚" "Publishing the deployment site"
+
+# The Deployment Log Service calls a webhook for every deployment, and an hourly and a nightly run read what a
+# lost call left out. Neither has anything to report here, so the script asks for the full run at once, as an
+# operator does. The run asks for a build of the site; a build over content that did not move is skipped, so
+# the script waits until nothing is owed to the site any more rather than for a new build.
+DEPLOYMENTS_URL="$DOC_BASE_URL/site/$DEPLOYMENTS_SITE/"
+DEPLOYMENTS_SITE_PATH="/api/sites/$DEPLOYMENTS_SITE"
+
+refresh_operator_token
+ASKED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+STATUS=$(api_post "/api/deployment-log/imports" "$RESPONSE")
+[[ "$STATUS" == "202" ]] \
+    || die "Asking for a full deployment-log import answered $STATUS." "$(cat "$RESPONSE")" \
+           "$LOG_DIR/jme-doc-service.log"
+note "the deployments of the Deployment Log Service are read from $STUB_BASE_URL/deploymentlog"
+
+DEPLOYMENTS_STARTED=$(date +%s)
+while :; do
+    refresh_operator_token
+    FULL_RUN=$(api_get "/api/deployment-log/imports" | jq -c '.imports[] | select(.run == "FULL")') \
+        || die "The doc service did not answer the state of the deployment-log import." "" \
+               "$LOG_DIR/jme-doc-service.log"
+    # The times are ISO instants in UTC, so without their fraction of a second they compare as text.
+    if jq -e --arg since "$ASKED_AT" '.lastSuccessAt != null and (.lastSuccessAt | sub("\\.[0-9]+"; "")) >= $since' \
+        <<<"$FULL_RUN" >/dev/null; then
+        clear_progress
+        ok "deployments imported: $(jq -r '.deploymentCount' <<<"$FULL_RUN"), $(jq -r '.lastOutcome' <<<"$FULL_RUN")"
+        break
+    fi
+    if jq -e --arg since "$ASKED_AT" '.lastAttemptAt != null and (.lastAttemptAt | sub("\\.[0-9]+"; "")) >= $since
+                                      and .lastOutcome == "FAILED"' <<<"$FULL_RUN" >/dev/null; then
+        die "The deployment-log import failed." "$(jq -r '.failureReason' <<<"$FULL_RUN")" \
+            "$LOG_DIR/jme-doc-service.log"
+    fi
+    [[ $(($(date +%s) - DEPLOYMENTS_STARTED)) -gt $IMPORT_TIMEOUT ]] \
+        && die "The deployment-log import did not finish within ${IMPORT_TIMEOUT}s." "" "$LOG_DIR/jme-doc-service.log"
+    progress "importing the deployments ($(elapsed "$DEPLOYMENTS_STARTED"))"
+    sleep 2
+done
+
+DEPLOYMENTS_STARTED=$(date +%s)
+until [[ "$(http_status "$DEPLOYMENTS_URL")" == "200" ]] \
+      && api_get "$DEPLOYMENTS_SITE_PATH" | jq -e '.pending == null and (.running | length) == 0' >/dev/null; do
+    api_get "$DEPLOYMENTS_SITE_PATH" | jq -e '.lastBuild.state != "FAILED"' >/dev/null \
+        || die "The deployment site could not be published." \
+               "$(api_get "$DEPLOYMENTS_SITE_PATH" | jq -r '.lastBuild.failureReason')" "$LOG_DIR/jme-doc-service.log"
+    [[ $(($(date +%s) - DEPLOYMENTS_STARTED)) -gt $BUILD_TIMEOUT ]] \
+        && die "The deployment site was not published within ${BUILD_TIMEOUT}s." "" "$LOG_DIR/jme-doc-service.log"
+    progress "generating the deployment site ($(elapsed "$DEPLOYMENTS_STARTED"))"
+    sleep 2
+    refresh_operator_token
+done
+clear_progress
+ok "the site '$DEPLOYMENTS_SITE' is published"
+
+# --------------------------------------------------------------------------------- 9. the browser
 
 if [[ "$OPEN_BROWSER" -eq 1 ]]; then
     step "🌐" "Opening the documentation"
@@ -687,6 +750,7 @@ link "The search"               "$DOC_BASE_URL/search/"
 link "The handbook"             "$HANDBOOK_URL"
 link "Uploaded to the handbook" "${HANDBOOK_URL}intro/about-this-handbook/"
 link "The governance site"      "$GOVERNANCE_URL"
+link "The deployment site"      "$DEPLOYMENTS_URL"
 link "The API"                  "$DOC_BASE_URL/swagger-ui.html"
 link "The OAuth mock server"    "$AUTH_BASE_URL"
 link "The upstream stub"        "$STUB_BASE_URL"

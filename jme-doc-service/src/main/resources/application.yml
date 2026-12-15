@@ -102,3 +102,19 @@ jeap:
         content: governance
         # Published by the governance import only; nothing is ever uploaded for this site.
         publish-on-upload: false
+      # A fourth site, served at /site/deployments/: what the Deployment Log Service recorded - what runs where,
+      # how each version went through the environments and which Jira issues were deployed. It is generated from
+      # what the deployment-log import read, which runs when the Deployment Log Service reports a deployment, every
+      # hour and every night. One Deployment Log Service records every environment, so this site has no
+      # environments of its own either. The architecture pages of the default site link into it with a short
+      # excerpt of each component's deployments. The Deployment Log Service is configured per profile
+      # (jeap.doc.deploymentlog).
+      deployments:
+        title: JME Deployments
+        tagline: What runs where, and how it got there
+        navigation-label: Deployments
+        color-scheme: neutral
+        per-environment: false
+        content: deployment-log
+        # Published by the deployment-log import only; nothing is ever uploaded for this site.
+        publish-on-upload: false
