@@ -1708,9 +1708,10 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
 
     /**
      * An operator asks for a full deployment-log import, and the import that follows publishes the deployment
-     * site: its one part, the shell. Everything the stub records is stored, whatever an earlier run against
-     * the same containers left behind - a full import reads every day the index lists and removes the days it
-     * no longer lists, and the stub dates its deployments back from the current day.
+     * site in parts: the shell, a part per system and a part per Jira project. Everything the stub records is
+     * stored, whatever an earlier run against the same containers left behind - a full import reads every day
+     * the index lists and removes the days it no longer lists, and the stub dates its deployments back from the
+     * current day.
      */
     @Test
     @Order(46)
@@ -1740,7 +1741,7 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
 
         awaitServed(DEPLOYMENTS_ROOT + "systems/orders/");
         assertThat(readJson("/api/sites/" + DEPLOYMENTS + "/parts").getList("part", String.class))
-                .containsExactly(SHELL_PART);
+                .containsExactlyInAnyOrder(SHELL_PART, "system-jme", "system-orders", "changes-jme", "changes-ord");
         assertThat(pageOf(DEPLOYMENTS_ROOT))
                 .contains(DEPLOYMENTS_TITLE)
                 .contains(deploymentLinkTo("systems/"))
