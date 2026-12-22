@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [16.0.0] - 2026-12-22
+
+### Dependencies
+- **ch.admin.bit.jeap:jeap-spring-boot-parent**: 43.4.0 → 44.1.0 (major)
+- **ch.admin.bit.jeap:jeap-doc-service-instance**: 7.6.0 → 7.6.1 (patch)
+- **ch.admin.bit.jeap:jeap-doc-site**: 7.6.0 → 7.6.1 (patch)
+- **com.microsoft.playwright:playwright**: 1.66.0 → 1.66.1 (patch)
+
 ## [15.4.0] - 2026-12-21
 
 ### Dependencies
