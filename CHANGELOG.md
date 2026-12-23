@@ -10,8 +10,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Dependencies
 - **ch.admin.bit.jeap:jeap-doc-service-instance**: 7.6.1 → 8.3.0 (minor): a release regenerates only the parts
   whose content or site template changed, the footer reads the running version live, wide tables scroll in their
-  own box, and the contents of a page slide in from the right. For now the feature-branch snapshot
-  `8.3.0-feature-JEAP-7759-site-fingerprint-SNAPSHOT`, until 8.3.0 is released.
+  own box, and the contents of a page slide in from the right.
 - **ch.admin.bit.jeap:jeap-doc-site**: 7.6.1 → 8.3.0 (minor)
 
 ## [16.0.0] - 2026-12-22
