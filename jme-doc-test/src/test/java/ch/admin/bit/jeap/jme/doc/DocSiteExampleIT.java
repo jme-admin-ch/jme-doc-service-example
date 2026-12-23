@@ -297,7 +297,7 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
      * Three services: the OAuth mock server issuing every token, the upstream stub holding the architecture
      * model, the reactions, the governance reports and the deployments, and the doc service.
      * <p>
-     * Four settings of the doc service are the suite's rather than the instance's, and each one is here to
+     * Five settings of the doc service are the suite's rather than the instance's, and each one is here to
      * make an outcome of this suite the outcome of something it did:
      * <ul>
      *   <li>where the upstream stub is - for every environment, because all four read it, and for the
@@ -308,6 +308,8 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
      *       what lets it show the site before the model and after it;
      *   <li>the poll interval, so a build starts seconds after it is asked for instead of within half a
      *       minute;
+     *   <li>no minimum interval between two indexes of a site, so the search finds what a later pass of this
+     *       suite published instead of half an hour after the first one;
      *   <li>the publication URL, which names the origin in the metadata of the generated pages.
      * </ul>
      * The reconcile schedule is switched off for the same reason as the import: it is what publishes a site no
@@ -336,6 +338,7 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
                 "jeap.doc.build.poll-interval", "PT" + POLL_INTERVAL_SECONDS + "S",
                 "jeap.doc.build.reconcile-cron", "-",
                 "jeap.doc.publication.url", "http://localhost:" + DOC_PORT));
+        docService.put("jeap.doc.search.min-interval", "PT0S");
         docService.put("spring.security.oauth2.client.provider.governance.token-uri",
                 AUTH_BASE_URL + "/oauth2/token");
         docService.put("jeap.doc.governance.url", STUB_BASE_URL + "/governance");
@@ -1773,11 +1776,15 @@ class DocSiteExampleIT extends BootServiceSpringIntegrationTestBase {
                 .contains("?id=" + FAILED_DEPLOYMENT)
                 .contains("?id=" + RETRIED_DEPLOYMENT);
 
-        // A stage's page lists the last seven days: jme-doc-service went to PROD five days ago, orders-intake
-        // eight days ago.
-        assertThat(pageOf(DEPLOYMENTS_ROOT + "stages/prod/"))
-                .contains("?id=jme-doc-service-PROD-1")
-                .doesNotContain("?id=orders-intake-PROD-1");
+        // A stage's page loads its list when it is opened, because every deployment changes it. The list holds
+        // the last seven days: jme-doc-service went to PROD five days ago, orders-intake eight days ago.
+        assertThat(pageOf(DEPLOYMENTS_ROOT + "stages/prod/")).contains("data-jeap-deployment-stage");
+        assertThat(given().baseUri(DOC_BASE_URL)
+                .when().get("/ui-api/deployment-log/stages?environment=PROD")
+                .then().statusCode(200)
+                .extract().jsonPath().getList("deployments.externalId", String.class))
+                .contains("jme-doc-service-PROD-1")
+                .doesNotContain("orders-intake-PROD-1");
 
         assertThat(pageOf(DEPLOYMENTS_ROOT + "changes/"))
                 .contains(deploymentLinkTo("changes/ord/"))
